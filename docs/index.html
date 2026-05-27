@@ -212,6 +212,25 @@
 
 <div id="log"></div>
 
+<!-- ── UMD interceptor: должен быть ДО скриптов SDK ──────────────
+     Проблема: внутри бандла модуль делает window.X = realApi,
+     но потом внешняя UMD-обёртка перезаписывает: window.X = {}
+     (пустой module.exports). Перехватчик сохраняет настоящий объект. -->
+<script>
+(function () {
+  function intercept(name, isReal) {
+    var saved;
+    Object.defineProperty(window, name, {
+      configurable: true,
+      set: function (v) { if (isReal(v)) saved = v; },
+      get: function ()  { return saved; },
+    });
+  }
+  intercept('CitrixBootstrap', function (v) { return v && typeof v.initBootstrap === 'function'; });
+  intercept('CitrixWebRTC',    function (v) { return v && typeof v.initUCSDK    === 'function'; });
+})();
+</script>
+
 <!-- ── Load Citrix UCSDK ── -->
 <script>//===============================================
 // By using these Developer Materials, you accept and agree to comply with

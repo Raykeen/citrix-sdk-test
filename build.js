@@ -7,7 +7,7 @@ const fs   = require('fs');
 const path = require('path');
 
 const ROOT = __dirname;
-const DIST = path.join(ROOT, 'dist');
+const DIST = path.join(ROOT, 'docs');
 
 // Читаем исходники
 const html      = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -30,4 +30,4 @@ fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), result, 'utf8');
 
 const size = (fs.statSync(path.join(DIST, 'index.html')).size / 1024).toFixed(1);
-console.log(`dist/index.html — ${size} KB`);
+console.log(`docs/index.html — ${size} KB`);

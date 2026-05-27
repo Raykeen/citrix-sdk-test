@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citrix UCSDK — Camera Test</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+      gap: 24px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    /* ── Environment badge ── */
+    #env-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      border: 1px solid transparent;
+      transition: all 0.3s;
+    }
+    #env-badge.checking  { background: #1e293b; border-color: #334155; color: #94a3b8; }
+    #env-badge.citrix    { background: #0f3460; border-color: #1d4ed8; color: #93c5fd; }
+    #env-badge.browser   { background: #1a1a2e; border-color: #475569; color: #94a3b8; }
+    #env-badge .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+    #env-badge.checking .dot { background: #64748b; animation: pulse 1.2s infinite; }
+    #env-badge.citrix   .dot { background: #60a5fa; }
+    #env-badge.browser  .dot { background: #64748b; }
+    @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
+
+    /* ── Video frame ── */
+    .video-wrapper {
+      position: relative;
+      width: min(640px, 100%);
+      aspect-ratio: 4/3;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #1e293b;
+      border: 1px solid #334155;
+      box-shadow: 0 24px 48px rgba(0,0,0,.5);
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* placeholder shown when no stream */
+    .video-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: #475569;
+      font-size: 0.875rem;
+      pointer-events: none;
+    }
+    .video-placeholder svg { opacity: 0.4; }
+    .video-placeholder.hidden { display: none; }
+
+    /* overlay label */
+    .video-label {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(0,0,0,.55);
+      backdrop-filter: blur(4px);
+      padding: 4px 10px;
+      border-radius: 6px;
+      color: #94a3b8;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover  { background: #334155; border-color: #475569; }
+    button:active { background: #0f172a; }
+    button.primary { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+    button.primary:hover { background: #2563eb; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.danger { background: #7f1d1d; border-color: #ef4444; }
+    button.danger:hover { background: #991b1b; }
+
+    /* ── Log ── */
+    #log {
+      width: min(640px, 100%);
+      background: #0a0f1e;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+      font-size: 0.78rem;
+      line-height: 1.6;
+      max-height: 220px;
+      overflow-y: auto;
+      color: #64748b;
+    }
+    .log-line { display: flex; gap: 8px; }
+    .log-line .ts { color: #334155; flex-shrink: 0; }
+    .log-line.info  .msg { color: #94a3b8; }
+    .log-line.ok    .msg { color: #4ade80; }
+    .log-line.warn  .msg { color: #facc15; }
+    .log-line.error .msg { color: #f87171; }
+
+    /* ── Device info ── */
+    #device-info {
+      width: min(640px, 100%);
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      display: none;
+    }
+    #device-info.visible { display: block; }
+    #device-info h3 { color: #e2e8f0; margin-bottom: 8px; font-size: 0.875rem; }
+    #device-info table { width: 100%; border-collapse: collapse; }
+    #device-info td { padding: 4px 0; vertical-align: top; }
+    #device-info td:first-child { color: #475569; width: 140px; }
+  </style>
+</head>
+<body>
+
+<h1>🎥 Citrix UCSDK — Camera Test</h1>
+
+<div id="env-badge" class="checking">
+  <span class="dot"></span>
+  <span id="env-text">Определяю среду…</span>
+</div>
+
+<div class="video-wrapper">
+  <video id="preview" autoplay muted playsinline></video>
+  <div class="video-placeholder" id="placeholder">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M15 10l4.553-2.069A1 1 0 0121 8.82v6.36a1 1 0 01-1.447.889L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+    </svg>
+    <span>Камера не запущена</span>
+  </div>
+  <div class="video-label" id="stream-label" style="display:none"></div>
+</div>
+
+<div class="controls">
+  <button class="primary" id="btn-start" onclick="startCamera()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    Запустить камеру
+  </button>
+  <button id="btn-stop" onclick="stopCamera()" disabled>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+    Остановить
+  </button>
+  <button id="btn-devices" onclick="listDevices()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/></svg>
+    Устройства
+  </button>
+</div>
+
+<div id="device-info">
+  <h3>Медиаустройства</h3>
+  <div id="device-list"></div>
+</div>
+
+<div id="log"></div>
+
+<!-- ── Load Citrix UCSDK ── -->
+<script src="/node_modules/@citrix/ucsdk/CitrixBootstrap.js"></script>
+<script src="/node_modules/@citrix/ucsdk/CitrixWebRTC.js"></script>
+
+<script>
+/* ================================================================
+   Citrix UCSDK Camera Test — main logic
+   ================================================================ */
+
+const VENDOR = 'CitrixUCSDKTest';
+
+let activeStream   = null;   // MediaStream currently in use
+let ucsdkReady     = false;  // CitrixWebRTC initialized
+let bootstrapReady = false;  // CitrixBootstrap initialized
+
+// ── Logging helper ──────────────────────────────────────────────
+const logEl = document.getElementById('log');
+function log(level, msg) {
+  const ts  = new Date().toLocaleTimeString('ru-RU', { hour12: false });
+  const div = document.createElement('div');
+  div.className = `log-line ${level}`;
+  div.innerHTML = `<span class="ts">${ts}</span><span class="msg">${escHtml(String(msg))}</span>`;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Environment detection ────────────────────────────────────────
+async function detectEnvironment() {
+  const badge   = document.getElementById('env-badge');
+  const envText = document.getElementById('env-text');
+
+  // Try to connect to the Citrix HDX WebSocket
+  // (CitrixBootstrap uses wss://127.0.0.1:9002/bootstrap internally)
+  try {
+    if (typeof CitrixBootstrap === 'undefined') {
+      throw new Error('CitrixBootstrap не загружен');
+    }
+
+    log('info', 'Инициализирую CitrixBootstrap…');
+    CitrixBootstrap.initBootstrap(VENDOR);
+    bootstrapReady = true;
+    log('ok', 'CitrixBootstrap.initBootstrap() — OK');
+
+    log('info', 'Запрашиваю состояние перенаправления VDI…');
+    const state = await CitrixBootstrap.getRedirectionState();
+
+    /*  state:
+        -1 = SessionInactive        (нет Citrix-сессии)
+         0 = RedirectionNotSupported
+         1 = RedirectionSupported   (полная оптимизация)   */
+    log('info', `getRedirectionState() → ${state}`);
+
+    if (state === 1) {
+      badge.className = 'citrix';
+      envText.textContent = 'Citrix VDI — оптимизация активна';
+      log('ok', 'Среда: Citrix VDI (RedirectionSupported)');
+    } else if (state === 0) {
+      badge.className = 'browser';
+      envText.textContent = 'Citrix VDI — без оптимизации';
+      log('warn', 'Среда: Citrix VDI, но перенаправление не поддерживается');
+    } else {
+      badge.className = 'browser';
+      envText.textContent = 'Браузер (без Citrix)';
+      log('warn', 'Среда: обычный браузер (SessionInactive), SDK работает в режиме fallback');
+    }
+  } catch (err) {
+    badge.className = 'browser';
+    envText.textContent = 'Браузер (без Citrix)';
+    log('warn', `Citrix среда недоступна (${err.message}), используем стандартный WebRTC`);
+  }
+
+  // Init CitrixWebRTC regardless
+  initUCSDK();
+}
+
+// ── Init CitrixWebRTC ────────────────────────────────────────────
+function initUCSDK() {
+  try {
+    if (typeof CitrixWebRTC === 'undefined') {
+      throw new Error('CitrixWebRTC не загружен');
+    }
+    CitrixWebRTC.initUCSDK(VENDOR);
+    ucsdkReady = true;
+    log('ok', 'CitrixWebRTC.initUCSDK() — OK');
+  } catch (err) {
+    // "Already initialized" is fine on hot-reload
+    if (String(err).includes('Already initialized')) {
+      ucsdkReady = true;
+      log('info', 'CitrixWebRTC уже был инициализирован');
+    } else {
+      log('error', `CitrixWebRTC.initUCSDK() ошибка: ${err.message || err}`);
+    }
+  }
+}
+
+// ── getUserMedia wrapper ─────────────────────────────────────────
+function citrixGetUserMedia(constraints) {
+  return new Promise((resolve, reject) => {
+    if (ucsdkReady && typeof CitrixWebRTC !== 'undefined') {
+      // CitrixWebRTC.getUserMedia использует старый callback-стиль (webkitGetUserMedia)
+      CitrixWebRTC.getUserMedia(constraints, resolve, reject);
+    } else {
+      // Fallback: стандартный браузерный API
+      navigator.mediaDevices.getUserMedia(constraints).then(resolve).catch(reject);
+    }
+  });
+}
+
+// ── Start camera ─────────────────────────────────────────────────
+async function startCamera() {
+  document.getElementById('btn-start').disabled = true;
+  log('info', 'Запрашиваю доступ к камере…');
+
+  try {
+    const constraints = { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+    const stream = await citrixGetUserMedia(constraints);
+
+    activeStream = stream;
+    const video  = document.getElementById('preview');
+    video.srcObject = stream;
+
+    // If running inside Citrix: map the video element so the SDK can
+    // route the optimized video track to the correct VDI frame
+    if (ucsdkReady && typeof CitrixWebRTC !== 'undefined') {
+      try {
+        CitrixWebRTC.mapVideoElement(video);
+        log('info', 'mapVideoElement() — Citrix video mapping активен');
+      } catch (e) {
+        log('warn', `mapVideoElement() пропущен: ${e.message}`);
+      }
+    }
+
+    document.getElementById('placeholder').classList.add('hidden');
+    const label = document.getElementById('stream-label');
+    label.style.display = 'block';
+
+    // Show track info
+    const vt = stream.getVideoTracks()[0];
+    if (vt) {
+      const s = vt.getSettings();
+      label.textContent = `${s.width ?? '?'}×${s.height ?? '?'} · ${vt.label || 'Camera'}`;
+      log('ok', `Камера запущена: "${vt.label}" (${s.width}×${s.height})`);
+    } else {
+      label.textContent = 'Live';
+      log('ok', 'Поток получен');
+    }
+
+    document.getElementById('btn-stop').disabled = false;
+  } catch (err) {
+    log('error', `Ошибка доступа к камере: ${err.name} — ${err.message}`);
+    document.getElementById('btn-start').disabled = false;
+  }
+}
+
+// ── Stop camera ──────────────────────────────────────────────────
+function stopCamera() {
+  if (!activeStream) return;
+
+  activeStream.getTracks().forEach(t => t.stop());
+  activeStream = null;
+
+  const video = document.getElementById('preview');
+  video.srcObject = null;
+
+  document.getElementById('placeholder').classList.remove('hidden');
+  document.getElementById('stream-label').style.display = 'none';
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled  = true;
+
+  log('info', 'Камера остановлена');
+}
+
+// ── Enumerate devices ────────────────────────────────────────────
+async function listDevices() {
+  log('info', 'Запрашиваю список устройств…');
+  try {
+    let devices;
+    if (ucsdkReady && typeof CitrixWebRTC !== 'undefined') {
+      devices = await CitrixWebRTC.enumerateDevices();
+    } else {
+      devices = await navigator.mediaDevices.enumerateDevices();
+    }
+
+    const box  = document.getElementById('device-info');
+    const list = document.getElementById('device-list');
+    box.classList.add('visible');
+
+    const rows = devices.map(d =>
+      `<tr>
+        <td>${kindLabel(d.kind)}</td>
+        <td>${d.label || '<em>no label (нет разрешений?)</em>'} <span style="color:#334155">[${d.deviceId?.slice(0,8) || '—'}…]</span></td>
+      </tr>`
+    ).join('');
+
+    list.innerHTML = `<table>${rows}</table>`;
+    log('ok', `Найдено устройств: ${devices.length}`);
+  } catch (err) {
+    log('error', `enumerateDevices() ошибка: ${err.message}`);
+  }
+}
+
+function kindLabel(kind) {
+  return { audioinput: '🎤 Микрофон', audiooutput: '🔊 Динамик', videoinput: '📷 Камера' }[kind] ?? kind;
+}
+
+// ── Boot ─────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  log('info', `Страница загружена · CitrixBootstrap: ${typeof CitrixBootstrap !== 'undefined' ? 'OK' : 'НЕТ'} · CitrixWebRTC: ${typeof CitrixWebRTC !== 'undefined' ? 'OK' : 'НЕТ'}`);
+  detectEnvironment();
+});
+
+window.addEventListener('beforeunload', () => {
+  stopCamera();
+  try { if (ucsdkReady)     CitrixWebRTC.deinitUCSDK();    } catch (_) {}
+  try { if (bootstrapReady) CitrixBootstrap.deinitBootstrap(); } catch (_) {}
+});
+</script>
+</body>
+</html>

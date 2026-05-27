@@ -1,0 +1,20 @@
+{
+  "name": "horizon-sdk-test",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.js",
+    "start": "node serve.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@citrix/ucsdk": "^4.0.2",
+    "@euc-releases/horizon-webrtc-redir-sdk": "^8.15.0"
+  },
+  "devDependencies": {
+    "selfsigned": "^5.5.0"
+  }
+}

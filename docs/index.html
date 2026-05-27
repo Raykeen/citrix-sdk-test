@@ -1204,10 +1204,19 @@ async function startCamera() {
   const constraints = { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
 
   try {
+    const video = document.getElementById('preview');
+
+    // 1. Сначала регистрируем элемент в SDK — до получения стрима
+    if (typeof CitrixWebRTC !== 'undefined') {
+      try { CitrixWebRTC.mapVideoElement(video); log('info', 'mapVideoElement() — OK'); }
+      catch(e) { log('warn', 'mapVideoElement(): ' + e.message); }
+    }
+
+    // 2. Получаем стрим через SDK
     const stream = await sdkGetUserMedia(constraints);
     activeStream = stream;
 
-    const video = document.getElementById('preview');
+    // 3. Биндим стрим в уже зарегистрированный элемент
     video.srcObject = stream;
     document.getElementById('placeholder').classList.add('hidden');
 
@@ -1224,11 +1233,6 @@ async function startCamera() {
     labelEl.style.display = 'block';
 
     log('ok', `getUserMedia() OK — "${vt?.label ?? '?'}" ${res}${fps}`);
-
-    if (typeof CitrixWebRTC !== 'undefined') {
-      try { CitrixWebRTC.mapVideoElement(video); log('info', 'mapVideoElement() — OK'); }
-      catch(e) { log('warn', 'mapVideoElement(): ' + e.message); }
-    }
 
     // Обновляем список устройств (теперь покажет labels)
     await loadDevices();
